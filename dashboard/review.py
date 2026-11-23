@@ -52,6 +52,7 @@ TAG_GROUPS: dict[str, str] = {
     "meetings": "loose",
     "erudation": "loose",
     "casi": "loose",
+    "os": "loose",
 
     "social": "other",
     "art": "other",
