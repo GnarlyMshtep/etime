@@ -413,6 +413,21 @@
         .rv-controls button:hover { border-color: var(--accent); color: var(--accent); }
         .rv-controls button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+        /* Group toggles: strict work / loose work / other */
+        .rv-groups { display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+                     margin-bottom: 8px; font-size: 12px; }
+        .rv-groups .lbl { color: var(--text-muted); margin-right: 2px; }
+        .rv-groups button {
+            background: var(--card-bg); border: 1px solid var(--border); color: var(--text-muted);
+            border-radius: 999px; padding: 3px 12px; font-family: inherit; font-size: 12px;
+            cursor: pointer; display: inline-flex; align-items: baseline; gap: 6px;
+        }
+        .rv-groups button:hover { border-color: var(--accent); color: var(--accent); }
+        .rv-groups button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .rv-groups button .hrs { font-variant-numeric: tabular-nums; opacity: .85; }
+        .rv-groups button.off { text-decoration: line-through; opacity: .55; }
+        .rv-groups .tot { color: var(--text-muted); margin-left: 2px; }
+
         .rv-bar-row.open { background: #FBF8F2; }
         .rv-bar-row.task { cursor: default; padding-left: 22px; }
         .rv-bar-row.task:hover { background: #fbfbfb; }
@@ -443,7 +458,8 @@
 
     <div class="section" id="sec-day-breakdown">
         <h2>Where the day went</h2>
-        <div class="rv-controls" id="dayControls"></div>
+        <div class="rv-groups" id="dayGroups"></div>
+            <div class="rv-controls" id="dayControls"></div>
         <div class="rv-bars" id="dayBreakdown"></div>
         <p class="cs-foot">Hours per high-level tag — the root of each task tree. Click a tag to open its tasks and highlight it in the timeline. All bars share one scale, so a task's bar is directly comparable to its tag's. Overlapping intervals inside a tag (a parent running alongside its own subtask) are counted once. Each row's % is its share of those tag hours, so rows can add to a little over 100%.</p>
     </div>
@@ -498,6 +514,7 @@
 
         <div class="section" id="sec-breakdown">
             <h2>Where the <span class="rv-period-word">week</span> went</h2>
+            <div class="rv-groups" id="rvGroups"></div>
             <div class="rv-controls" id="rvControls"></div>
             <div class="rv-bars" id="rvBreakdown"></div>
             <p class="cs-foot">Hours per high-level tag — the root of each task tree. Click a tag to open its tasks and highlight it in the timeline. All bars share one scale, so a task's bar is directly comparable to its tag's. Overlapping intervals inside a tag (a parent running alongside its own subtask) are counted once, so tag hours can sum to slightly more than the tracked total when two different tags overlapped. Each row's % is its share of those tag hours, so rows can add to a little over 100%.</p>
@@ -1157,7 +1174,75 @@
     let _rvTaskSort = 'seconds';          // seconds | first_start | accuracy
     // The Day and Week/Month views render the same breakdown + timeline into
     // their own containers; whichever rendered last owns these ids.
-    let _rvIds = { controls: 'rvControls', bars: 'rvBreakdown', timeline: 'rvTimeline' };
+    let _rvIds = { controls: 'rvControls', groups: 'rvGroups', bars: 'rvBreakdown', timeline: 'rvTimeline' };
+
+    // Tags roll up into groups so a day can be read as work vs everything else.
+    // Which tag is in which group lives in dashboard/review.py (TAG_GROUPS) and
+    // arrives on each tag row; only the wording is here.
+    const RV_GROUP_ORDER = ['strict', 'loose', 'other', 'unsorted'];
+    const RV_GROUP_LABELS = { strict: 'strict work', loose: 'loose work',
+                              other: 'other', unsorted: 'unsorted' };
+    const RV_GROUPS_KEY = 'etime.hiddenGroups';
+
+    function rvLoadHiddenGroups() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(RV_GROUPS_KEY) || '[]');
+            return new Set(Array.isArray(raw) ? raw : []);
+        } catch (e) {
+            return new Set();
+        }
+    }
+
+    // Groups switched *off*, so a fresh browser shows everything.
+    let _rvHiddenGroups = rvLoadHiddenGroups();
+    let _rvGroupById = {};
+
+    function rvSaveHiddenGroups() {
+        try {
+            localStorage.setItem(RV_GROUPS_KEY, JSON.stringify([..._rvHiddenGroups]));
+        } catch (e) {
+            /* private browsing or a full quota — the toggles still work this session */
+        }
+    }
+
+    // A task or block counting under several tags is shown while any one of
+    // them is still switched on: hiding "other" shouldn't hide a meeting that
+    // happens to also be tagged social.
+    function rvGroupShown(x) {
+        return rvTagsOf(x).some(id => !_rvHiddenGroups.has(_rvGroupById[id]));
+    }
+
+    function rvToggleGroup(key) {
+        if (_rvHiddenGroups.has(key)) _rvHiddenGroups.delete(key); else _rvHiddenGroups.add(key);
+        rvSaveHiddenGroups();
+        renderRvBreakdown();
+        renderRvTimeline();
+    }
+
+    function renderRvGroups() {
+        const el = document.getElementById(_rvIds.groups);
+        if (!el) return;
+        // Totals use split_seconds, the same figure the percentages use, so a
+        // block shared between two tags isn't counted whole in both groups and
+        // the three chips add up to the range's tag total.
+        const secs = {};
+        for (const t of _rvData.tags) secs[t.group] = (secs[t.group] || 0) + t.split_seconds;
+        // A group that's switched off keeps its chip even on a day where it has
+        // no time, or there'd be no way to switch it back on from that day.
+        // Half a minute, so a stray second of some ungrouped root task doesn't
+        // put a chip reading "0m" on the page.
+        const shown = RV_GROUP_ORDER.filter(g => (secs[g] || 0) >= 30 || _rvHiddenGroups.has(g));
+        if (shown.length < 2) { el.innerHTML = ''; return; }
+        const on = shown.filter(g => !_rvHiddenGroups.has(g));
+        const visible = on.reduce((a, g) => a + secs[g], 0);
+        el.innerHTML = `<span class="lbl">Show:</span>` + shown.map(g => {
+            const off = _rvHiddenGroups.has(g);
+            return `<button class="${off ? 'off' : 'on'}" onclick="rvToggleGroup('${g}')"
+                 title="${off ? 'click to show' : 'click to hide'} ${RV_GROUP_LABELS[g]}">`
+                 + `${RV_GROUP_LABELS[g]}<span class="hrs">${fmtH(secs[g])}</span></button>`;
+        }).join('') + (on.length < shown.length
+            ? `<span class="tot">· showing ${fmtH(visible)}</span>` : '');
+    }
     function rvRerender() { renderRvBreakdown(); renderRvTimeline(); }
 
     function rvToggleTag(id) {
@@ -1196,13 +1281,17 @@
     // biggest single task, so each level is comparable within itself.
     function renderRvBreakdown() {
         renderRvControls();
+        renderRvGroups();
         const el = document.getElementById(_rvIds.bars);
-        const all = _rvData.tags;
-        if (!all.length) { el.innerHTML = '<div class="empty-state">No tracked work in this range</div>'; return; }
+        if (!_rvData.tags.length) { el.innerHTML = '<div class="empty-state">No tracked work in this range</div>'; return; }
+        const all = _rvData.tags.filter(t => !_rvHiddenGroups.has(t.group));
+        if (!all.length) { el.innerHTML = '<div class="empty-state">Every group is switched off</div>'; return; }
 
         const small = all.filter(t => t.seconds < RV_SMALL_TAG_SECONDS);
         const tags = _rvShowSmallTags ? all : all.filter(t => t.seconds >= RV_SMALL_TAG_SECONDS);
-        const denom = _rvData.tag_seconds_total || 1;
+        // Percentages are of what's on screen, so hiding a group re-reads the
+        // rest as shares of itself rather than of a total you can't see.
+        const denom = all.reduce((a, t) => a + t.split_seconds, 0) || 1;
         // One scale for both levels: a task's bar is directly comparable to its
         // parent tag's and to every other bar on the page. Two scales made a
         // 2h task inside a 24h tag look nearly as long as the tag itself.
@@ -1288,7 +1377,7 @@
         const rows = _rvData.days.map(d => {
             const [y, mo, dd] = d.date.split('-').map(Number);
             const wd = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(y, mo - 1, dd).getDay()];
-            const blocks = d.blocks.map(b => {
+            const blocks = d.blocks.filter(rvGroupShown).map(b => {
                 const left = pos(b.start_minute), width = Math.max(0.35, pos(b.end_minute) - left);
                 const dim = _rvOpenTags.size && !rvTagsOf(b).some(id => _rvOpenTags.has(id)) ? ' dim' : '';
                 const label = width > 4 ? esc(b.name) : '';
@@ -1773,7 +1862,11 @@
         _rvPeriodKey = `${data.period}-${data.start}`;
         _rvPeriodStart = data.start;
         _rvColors = {};
-        _rvData.tags.forEach((t, i) => { _rvColors[t.id] = RV_PALETTE[i % RV_PALETTE.length]; });
+        _rvGroupById = {};
+        _rvData.tags.forEach((t, i) => {
+            _rvColors[t.id] = RV_PALETTE[i % RV_PALETTE.length];
+            _rvGroupById[t.id] = t.group;
+        });
         for (const id of [..._rvOpenTags]) {
             if (!_rvData.tags.some(t => t.id === id)) _rvOpenTags.delete(id);
         }
@@ -2019,7 +2112,7 @@
         renderContextSwitching(data.context);
 
         // Same breakdown + timeline the week/month views use, for one day.
-        _rvIds = { controls: 'dayControls', bars: 'dayBreakdown', timeline: 'dayTimeline' };
+        _rvIds = { controls: 'dayControls', groups: 'dayGroups', bars: 'dayBreakdown', timeline: 'dayTimeline' };
         const rangeRes = await fetch(`/api/range?period=day&date=${data.date}`);
         const rangeData = await rangeRes.json();
         if (seq !== _fetchSeq) return;
@@ -2051,7 +2144,7 @@
             if (isDay) {
                 await fetchAndRenderDay(selectedDate, seq);
             } else {
-                _rvIds = { controls: 'rvControls', bars: 'rvBreakdown', timeline: 'rvTimeline' };
+                _rvIds = { controls: 'rvControls', groups: 'rvGroups', bars: 'rvBreakdown', timeline: 'rvTimeline' };
                 const q = selectedDate ? `&date=${selectedDate}` : '';
                 const res = await fetch(`/api/range?period=${currentPeriod}${q}`);
                 const data = await res.json();

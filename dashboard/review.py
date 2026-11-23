@@ -34,6 +34,40 @@ MIN_BLOCK_SECONDS = 90
 # Types
 # --------------------------------------------------------------------------- #
 
+# How tags roll up for the dashboard's group toggles, keyed by lowercased tag
+# name -- a tag is identified by what it's called, since that's what gets
+# renamed and re-grouped, and ids mean nothing to a reader of this file.
+#
+# A tag that isn't named here lands in "unsorted", which the dashboard shows as
+# its own chip rather than folding it quietly into one of the three. A new
+# category should turn up asking where it belongs, not disappear into "other".
+TAG_GROUPS: dict[str, str] = {
+    "comms": "strict",
+    "misc-research": "strict",
+    "metagrad / data poisoning": "strict",
+    "eval awareness": "strict",
+    "tar": "strict",
+    "training transparency mechanisms": "strict",
+
+    "meetings": "loose",
+    "erudation": "loose",
+    "casi": "loose",
+
+    "social": "other",
+    "art": "other",
+    "brief-communic": "other",
+    "health": "other",
+    "utils and infra": "other",
+}
+
+UNSORTED_GROUP = "unsorted"
+
+
+def group_of(tag_name: str) -> str:
+    """Which toggle group a tag belongs to."""
+    return TAG_GROUPS.get(tag_name.strip().lower(), UNSORTED_GROUP)
+
+
 @dataclass
 class TagRow:
     """One high-level tag (= the root of a task tree) over the range."""
@@ -46,6 +80,8 @@ class TagRow:
     # Shared time divided among its owners (see module docstring); == seconds
     # when nothing in the tag is shared.
     split_seconds: float = 0.0
+    # "strict" / "loose" / "other" / "unsorted" -- see TAG_GROUPS.
+    group: str = UNSORTED_GROUP
 
 
 @dataclass
@@ -404,6 +440,7 @@ def build_review(
             has_children=tid in has_children,
             top_tasks=[{"name": n, "seconds": round(s, 1)} for n, s in top if s > 0],
             split_seconds=round(weighted_union_seconds(tag_weighted[tid]), 1),
+            group=group_of(tag_names[tid]),
         ))
     tags.sort(key=lambda r: r.seconds, reverse=True)
 
