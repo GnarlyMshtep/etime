@@ -1212,11 +1212,28 @@
         return rvTagsOf(x).some(id => !_rvHiddenGroups.has(_rvGroupById[id]));
     }
 
+    // The per-day stacked chart belongs to the week/month view; remember what it
+    // was last drawn with so a toggle can redraw it, and forget on the day view,
+    // where the canvas isn't on screen.
+    let _rvStackedArgs = null;
+
     function rvToggleGroup(key) {
         if (_rvHiddenGroups.has(key)) _rvHiddenGroups.delete(key); else _rvHiddenGroups.add(key);
         rvSaveHiddenGroups();
+        rvRenderFiltered();
+    }
+
+    // Everything that reads as "hours by category" and so has to answer to the
+    // group chips. The headline stat cards are deliberately not here: they come
+    // from the server already totalled, and a filtered "total time tracked"
+    // would be a different number with the same name.
+    function rvRenderFiltered() {
         renderRvBreakdown();
         renderRvTimeline();
+        rvEstTable(_rvData.overruns, 'rvOverruns', 'over');
+        rvEstTable(_rvData.wins, 'rvWins', 'under');
+        renderRvLoose();
+        if (_rvStackedArgs) renderRangeTimeStacked(_rvStackedArgs.review, _rvStackedArgs.period);
     }
 
     function renderRvGroups() {
@@ -1631,8 +1648,9 @@
         });
     })();
 
-    function rvEstTable(rows, containerId, kind) {
+    function rvEstTable(allRows, containerId, kind) {
         const el = document.getElementById(containerId);
+        const rows = allRows.filter(rvGroupShown);
         if (!rows.length) {
             el.innerHTML = `<div class="empty-state" style="padding:28px">${kind === 'over' ? 'Nothing ran long' : 'Nothing came in under'}</div>`;
             return;
@@ -1648,7 +1666,7 @@
 
     function renderRvLoose() {
         const el = document.getElementById('rvLoose');
-        const rows = _rvData.loose_threads;
+        const rows = _rvData.loose_threads.filter(rvGroupShown);
         if (!rows.length) { el.innerHTML = '<div class="empty-state" style="padding:28px">Nothing left open</div>'; return; }
         el.innerHTML = `<table><thead><tr><th>Task</th><th>Tag</th><th>This period</th><th>Lifetime</th><th>State</th><th>Last touched</th></tr></thead><tbody>` +
             rows.map(r => `<tr>
@@ -1662,9 +1680,14 @@
     }
 
     function renderRangeTimeStacked(review, period) {
+        _rvStackedArgs = { review, period };
         const ctx = document.getElementById('rangeTimeChart').getContext('2d');
         if (rangeCharts.time) rangeCharts.time.destroy();
-        const top = review.tags.slice(0, 8);
+        // Switched-off groups leave the stack entirely, the lumped "Other" bar
+        // included, so the day's column height is the hours actually shown.
+        const hiddenIds = new Set(
+            review.tags.filter(t => _rvHiddenGroups.has(t.group)).map(t => t.id));
+        const top = review.tags.filter(t => !hiddenIds.has(t.id)).slice(0, 8);
         const topIds = new Set(top.map(t => t.id));
         const datasets = top.map(t => ({
             label: t.name.length > 28 ? t.name.slice(0, 27) + '…' : t.name,
@@ -1674,7 +1697,7 @@
         }));
         const otherData = review.days.map(d => {
             let s = 0;
-            for (const [k, v] of Object.entries(d.by_tag)) if (!topIds.has(k)) s += v;
+            for (const [k, v] of Object.entries(d.by_tag)) if (!topIds.has(k) && !hiddenIds.has(k)) s += v;
             return +((s / 3600).toFixed(2));
         });
         if (otherData.some(v => v > 0)) {
@@ -1863,6 +1886,7 @@
         _rvPeriodStart = data.start;
         _rvColors = {};
         _rvGroupById = {};
+        _rvStackedArgs = null;
         _rvData.tags.forEach((t, i) => {
             _rvColors[t.id] = RV_PALETTE[i % RV_PALETTE.length];
             _rvGroupById[t.id] = t.group;
@@ -1870,11 +1894,7 @@
         for (const id of [..._rvOpenTags]) {
             if (!_rvData.tags.some(t => t.id === id)) _rvOpenTags.delete(id);
         }
-        renderRvBreakdown();
-        renderRvTimeline();
-        rvEstTable(_rvData.overruns, 'rvOverruns', 'over');
-        rvEstTable(_rvData.wins, 'rvWins', 'under');
-        renderRvLoose();
+        rvRenderFiltered();
         document.getElementById('rvSummary').textContent = _rvData.summary_text;
         // The writing box belongs to the week/month view only.
         if (data.period !== 'day') renderRvMine(data);

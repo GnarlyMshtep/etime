@@ -578,6 +578,7 @@ def build_review(
     overruns = [
         {
             "name": t.name, "tag": t.tag,
+            "tag_id": t.tag_id, "also_tag_ids": t.also_tag_ids,
             "elapsed_seconds": t.total_elapsed_seconds,
             "estimated_seconds": t.estimated_seconds,
             "over_seconds": round(t.total_elapsed_seconds - t.estimated_seconds, 1),
@@ -590,6 +591,7 @@ def build_review(
     wins = [
         {
             "name": t.name, "tag": t.tag,
+            "tag_id": t.tag_id, "also_tag_ids": t.also_tag_ids,
             "elapsed_seconds": t.total_elapsed_seconds,
             "estimated_seconds": t.estimated_seconds,
             "ambitious_seconds": t.ambitious_seconds,
@@ -606,6 +608,7 @@ def build_review(
     loose_threads = [
         {
             "name": t.name, "tag": t.tag, "seconds": t.seconds,
+            "tag_id": t.tag_id, "also_tag_ids": t.also_tag_ids,
             "state": t.state, "last_end": t.last_end,
             "estimated_seconds": t.estimated_seconds,
             "total_elapsed_seconds": t.total_elapsed_seconds,
