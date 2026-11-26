@@ -23,6 +23,8 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, date, time, timedelta
 from typing import Optional
 
+from config import CATEGORY_ESTIMATE_SECONDS
+
 Interval = tuple[datetime, datetime]
 
 # Intervals shorter than this are noise (a mis-start, a nav-through) and are
@@ -83,6 +85,10 @@ class TagRow:
     split_seconds: float = 0.0
     # "strict" / "loose" / "other" / "unsorted" -- see TAG_GROUPS.
     group: str = UNSORTED_GROUP
+    # True when the root is a category tag (the 1-minute estimate etime uses to
+    # mark one), as opposed to an ordinary top-level task that was never filed
+    # under one. Only the first kind belongs in TAG_GROUPS.
+    is_category: bool = False
 
 
 @dataclass
@@ -442,6 +448,8 @@ def build_review(
             top_tasks=[{"name": n, "seconds": round(s, 1)} for n, s in top if s > 0],
             split_seconds=round(weighted_union_seconds(tag_weighted[tid]), 1),
             group=group_of(tag_names[tid]),
+            is_category=(by_id.get(tid, {}).get("estimated_seconds")
+                         == CATEGORY_ESTIMATE_SECONDS),
         ))
     tags.sort(key=lambda r: r.seconds, reverse=True)
 
