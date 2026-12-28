@@ -722,10 +722,14 @@
 
         const rows = sorted.map(t => {
             const accClass = t.overtime ? 'overtime' : t.within_ambitious ? 'within-ambitious' : '';
+            // No estimate = an open-ended task: nothing to be accurate against.
+            const hasEstimate = t.estimated_seconds > 0;
             const badge = t.within_ambitious
                 ? '<span class="badge badge-green">ambitious</span>'
                 : t.overtime
                 ? '<span class="badge badge-red">overtime</span>'
+                : !hasEstimate
+                ? '<span class="badge badge-gray">open-ended</span>'
                 : '<span class="badge badge-gray">normal</span>';
 
             const ambStr = t.ambitious_seconds
@@ -743,8 +747,8 @@
                 <td class="${accClass}">${fmt(t.elapsed_seconds)}</td>
                 <td>${pct(fracOfDay)}</td>
                 <td>${ambStr}</td>
-                <td>${fmt(t.estimated_seconds)}</td>
-                <td class="${accClass}">${pct(t.accuracy)}</td>
+                <td>${hasEstimate ? fmt(t.estimated_seconds) : '—'}</td>
+                <td class="${accClass}">${hasEstimate ? pct(t.accuracy) : '—'}</td>
                 <td>${badge}</td>
                 <td>${timeOfDay(t.completed_at || t.created_at)}</td>
             </tr>`;

@@ -196,7 +196,8 @@ def _format_task_for_api(t: dict) -> dict:
         "estimated_seconds": estimated,
         "ambitious_seconds": ambitious,
         "accuracy": round(elapsed / estimated, 3) if estimated > 0 else 0,
-        "overtime": elapsed > estimated,
+        # A task with no estimate (open-ended) has nothing to run over.
+        "overtime": estimated > 0 and elapsed > estimated,
         "within_ambitious": (
             ambitious is not None and elapsed <= ambitious
         ),

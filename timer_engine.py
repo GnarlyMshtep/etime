@@ -20,16 +20,11 @@ def check_alarm(task: Task) -> Optional[int]:
     if task.state != TaskState.ONGOING:
         return None
 
-    if task.estimated_seconds <= 0:
-        return None
-
-    ratio = task.elapsed_seconds / task.estimated_seconds
-
-    # Determine current level: 1 = overtime, 2 = 2x, 3 = 3x, etc.
-    if ratio >= 1.0:
-        current_level = max(1, int(ratio))
-        if current_level > task.last_alarm_level:
-            return current_level
+    # 0 for a task under its estimate -- and for one with no estimate at all,
+    # which therefore never gets here however long it runs.
+    current_level = task.overtime_level()
+    if current_level > task.last_alarm_level:
+        return current_level
 
     return None
 

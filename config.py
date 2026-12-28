@@ -7,6 +7,15 @@ ETIME_DIR = Path.home() / ".etime"
 ACTIVE_FILE = ETIME_DIR / "active.json"
 HISTORY_FILE = ETIME_DIR / "history.jsonl"
 ALARM_FILE = ETIME_DIR / "alarm.aiff"
+CHIME_FILE = ETIME_DIR / "chime.aiff"  # optional: your own sound for "reached the estimate"
+
+# Things that ship with the app rather than living in ~/.etime.
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+BUNDLED_CHIME_FILE = ASSETS_DIR / "chirp.wav"  # the bird; made by scripts/make_chirp.py
+
+# How loud the two estimate sounds play, 0-1 of system volume. Neither loops.
+CHIME_VOLUME = 0.7   # the chirp when a task reaches its estimate
+NUDGE_VOLUME = 0.35  # the ping each further time the estimate goes by (2x, 3x, ...)
 SUCCESS_SOUND_FILE = ETIME_DIR / "success.aiff"
 
 # Timer constants
@@ -20,7 +29,9 @@ WINDOW_MARGIN_Y = 10  # Small margin from top
 # Colors (hex codes) — "warm paper / study" palette to match the brown-on-grey
 # clock favicon. Text colors keep their original semantic names.
 COLOR_FOCUSED = "#EFE3C8"  # Warm parchment highlight behind the focused task
-COLOR_OVERTIME = "#B23A2E"  # Brick red text for overtime tasks
+COLOR_OVERTIME = "#B5633C"  # Burnt-sienna text for tasks past their estimate (was brick red)
+COLOR_OVERTIME_BG = "#F8ECE2"          # Pale clay fill for a folded section hiding one
+COLOR_OVERTIME_BG_FOCUSED = "#F2DFD0"  # ...and when that section is focused
 COLOR_PAUSED = "#A79E8E"  # Muted taupe text for paused tasks
 COLOR_NORMAL = "#2E2A24"  # Near-black espresso text for normal tasks
 COLOR_UNFOCUSED = "#8A8175"  # Soft stone text for non-focused ongoing tasks
@@ -49,6 +60,16 @@ CATEGORY_ESTIMATE_SECONDS = 60
 
 # Sounds
 AMBITIOUS_SOUND_FILE = ETIME_DIR / "ambitious.aiff"
+
+# The chill footer: a small pixelated portrait at the bottom of the overlay with
+# a line to take the edge off (chill_buddy.py). Portraits are cut by
+# scripts/make_chill_faces.py into assets/faces/, which is committed.
+CHILL_BUDDY_ENABLED = True
+CHILL_FACES_DIR = ASSETS_DIR / "faces"
+CHILL_FACE_GRID = 36       # pixels across the portrait: lower = chunkier
+CHILL_FACE_DISPLAY = 72    # size it's drawn at, in points (keep it a multiple of the grid)
+CHILL_ROTATE_MINUTES = 20  # a new face and line this often
+COLOR_CHILL_TEXT = "#7A6F5E"  # Soft brown-grey for the footer's line
 
 # Fonts
 FONT_FAMILY_MONO = "Menlo"  # Monospace font for time display (fixes SF Mono warning)

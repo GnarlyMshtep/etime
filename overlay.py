@@ -10,9 +10,11 @@ from PyQt6.QtCore import Qt, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QFont, QScreen
 
 from models import Task, TaskState
+from chill_buddy import ChillBuddy
 from config import (
+    CHILL_BUDDY_ENABLED, CHILL_FACES_DIR,
     WINDOW_MARGIN_X, WINDOW_MARGIN_Y,
-    COLOR_FOCUSED, COLOR_OVERTIME, COLOR_PAUSED, COLOR_NORMAL, COLOR_UNFOCUSED, COLOR_AMBITIOUS,
+    COLOR_FOCUSED, COLOR_OVERTIME, COLOR_OVERTIME_BG, COLOR_OVERTIME_BG_FOCUSED, COLOR_PAUSED, COLOR_NORMAL, COLOR_UNFOCUSED, COLOR_AMBITIOUS,
     COLOR_WINDOW_BG, COLOR_WINDOW_BORDER, COLOR_CARD_BG, COLOR_CARD_BORDER,
     COLOR_FOCUSED_BORDER, COLOR_RECENT, COLOR_LAST_RUN_BG, LAST_RUN_MIN_SECONDS,
     COLOR_WAITING, COLOR_WAITING_BG,
@@ -99,8 +101,12 @@ class TaskWidget(QWidget):
         else:
             ambitious_str = "--:--"
 
-        # Always show 3-value display: actual / ambitious / estimated
-        self.time_label.setText(f"{elapsed_str} / {ambitious_str} / {estimated_str}")
+        if self.task.has_estimate:
+            # 3-value display: actual / ambitious / estimated
+            self.time_label.setText(f"{elapsed_str} / {ambitious_str} / {estimated_str}")
+        else:
+            # Open-ended: there is nothing to hold the time against, so it stands alone.
+            self.time_label.setText(elapsed_str)
 
         waiting_for = self._waiting_seconds()
         if waiting_for is None:
@@ -122,8 +128,8 @@ class TaskWidget(QWidget):
             color = COLOR_WAITING
         elif self.task.state == TaskState.PAUSED:
             color = COLOR_PAUSED
-        elif self.task.elapsed_seconds >= self.task.estimated_seconds:
-            # Overtime tasks are always red (focused or not)
+        elif self.task.is_overtime:
+            # Past its estimate (focused or not). Never true of an open-ended task.
             color = COLOR_OVERTIME
         elif in_ambitious:
             # Within ambitious time target - green
@@ -146,13 +152,13 @@ class TaskWidget(QWidget):
             border_color = COLOR_FOCUSED_BORDER if self.is_focused else COLOR_CARD_BORDER
 
         # A folded category with a running subtask inside gets an accent so you
-        # can tell work is still happening even though it's collapsed: red when
+        # can tell work is still happening even though it's collapsed: sienna when
         # that hidden task is overtime, otherwise sage green.
         if self.is_collapsed and self.has_active_hidden:
             if self.has_overtime_hidden:
                 color = COLOR_OVERTIME
-                bg_color = "#F0D6D1" if self.is_focused else "#F7E7E4"
-                border_color = "#B23A2E"
+                bg_color = COLOR_OVERTIME_BG_FOCUSED if self.is_focused else COLOR_OVERTIME_BG
+                border_color = COLOR_OVERTIME
             else:
                 color = COLOR_AMBITIOUS
                 bg_color = "#D4E3D2" if self.is_focused else "#E6EFE4"
@@ -362,10 +368,24 @@ class OverlayWindow(QWidget):
 
     def _setup_ui(self):
         """Setup UI layout."""
+        outer = QVBoxLayout()
+        outer.setContentsMargins(8, 8, 8, 8)  # Increased padding
+        outer.setSpacing(6)
+
+        # The task rows get a layout of their own, so everything that adds and
+        # inserts rows by position keeps working with the footer sitting below.
         self.layout = QVBoxLayout()
-        self.layout.setContentsMargins(8, 8, 8, 8)  # Increased padding
+        self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.setSpacing(4)  # Increased spacing between tasks
-        self.setLayout(self.layout)
+        outer.addLayout(self.layout)
+
+        # The chill footer: a small pixelated portrait with something to say.
+        self.buddy: Optional[ChillBuddy] = None
+        if CHILL_BUDDY_ENABLED:
+            self.buddy = ChillBuddy(CHILL_FACES_DIR)
+            outer.addWidget(self.buddy)
+
+        self.setLayout(outer)
 
         # "All" mode indicator (hidden by default)
         self.show_all_label = QLabel("All")
@@ -662,7 +682,7 @@ class OverlayWindow(QWidget):
                     count += 1
                 if t.state == TaskState.ONGOING:
                     has_active = True
-                    if t.elapsed_seconds >= t.estimated_seconds:
+                    if t.is_overtime:
                         has_overtime = True
         return count, parked, has_active, has_overtime
 

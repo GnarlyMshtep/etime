@@ -21,7 +21,7 @@ class Task:
 
     id: str                              # uuid4 string
     name: str                            # e.g., "implement baseline"
-    estimated_seconds: int               # e.g., 1800 for 30 min
+    estimated_seconds: int               # e.g., 1800 for 30 min; 0 = no estimate (open-ended)
     state: TaskState = TaskState.ONGOING
     elapsed_seconds: float = 0.0         # Accumulated time
     created_at: str = ""                 # ISO format timestamp
@@ -55,6 +55,33 @@ class Task:
             self.id = str(uuid.uuid4())
         if not self.created_at:
             self.created_at = datetime.now().isoformat()
+
+    @property
+    def has_estimate(self) -> bool:
+        """False for an open-ended task: one created with no estimate.
+
+        Such a task only counts up. Its time is compared to nothing, so it never
+        goes overtime, never chimes, and stays out of the dashboard's
+        estimate-vs-actual figures. There is deliberately no separate flag for
+        this -- leaving the estimate off is the whole gesture.
+        """
+        return self.estimated_seconds > 0
+
+    @property
+    def is_overtime(self) -> bool:
+        """Past its estimate. Never true of a task that has none."""
+        return self.has_estimate and self.elapsed_seconds >= self.estimated_seconds
+
+    def overtime_level(self) -> int:
+        """How many whole estimates have gone by: 0 under the estimate, 1 past it, 2 past double...
+
+        The level ``last_alarm_level`` is compared against, so everything that
+        re-derives that field after changing a task's time or estimate agrees
+        with the timer about where the task stands.
+        """
+        if not self.has_estimate:
+            return 0
+        return int(self.elapsed_seconds / self.estimated_seconds)
 
     def to_dict(self) -> dict:
         """Convert Task to dictionary for JSON serialization."""

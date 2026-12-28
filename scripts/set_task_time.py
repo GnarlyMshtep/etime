@@ -107,18 +107,14 @@ def apply_plan(*, p: Plan) -> None:
                                   "end": p.block.end.isoformat()}]
         # Otherwise resuming a task already past its estimate fires the overtime
         # alarm for time spent before the block was recorded.
-        p.task.last_alarm_level = (
-            1 if p.task.elapsed_seconds >= p.task.estimated_seconds else 0
-        )
+        p.task.last_alarm_level = 1 if p.task.is_overtime else 0
     if p.added is not None:
         p.task.work_intervals.append({"start": p.added.start.isoformat(),
                                       "end": p.added.end.isoformat()})
         # Rounded because float seconds accumulate noise that shows up as a
         # changed elapsed on a task nothing else touched.
         p.task.elapsed_seconds = round(p.task.elapsed_seconds + p.added.seconds, 6)
-        p.task.last_alarm_level = (
-            1 if p.task.elapsed_seconds >= p.task.estimated_seconds else 0
-        )
+        p.task.last_alarm_level = 1 if p.task.is_overtime else 0
     p.task.waiting_since = None
     if p.close:
         p.task.state = TaskState.COMPLETED

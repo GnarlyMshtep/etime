@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, pyqtSignal
 from typing import Optional
 from datetime import datetime
-from PyQt6.QtGui import QFont, QKeyEvent
+from PyQt6.QtGui import QFont, QKeyEvent, QValidator
 
 from time_range import parse_time_range
 
@@ -15,6 +15,40 @@ from config import (
     DEFAULT_TASK_MINUTES, MIN_TASK_MINUTES, MAX_TASK_MINUTES,
     FONT_SIZE, FONT_FAMILY_SERIF
 )
+
+
+NO_ESTIMATE_TEXT = "no estimate"
+
+
+class EstimateSpinBox(QSpinBox):
+    """Minutes for the estimate, where 0 -- or an emptied field -- means none.
+
+    A task with no estimate is an open-ended one (see ``Task.has_estimate``):
+    it counts up and is never held against a number. Clearing the field is the
+    natural way to say that, but a stock QSpinBox treats empty text as a typo
+    and puts the old value back, so empty is read as 0 here.
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setMinimum(0)
+        self.setMaximum(MAX_TASK_MINUTES)
+        self.setSuffix(" min")
+        # Shown in place of "0 min".
+        self.setSpecialValueText(NO_ESTIMATE_TEXT)
+
+    def _is_blank(self, text: str) -> bool:
+        return text.replace(self.suffix().strip(), "").strip() == ""
+
+    def validate(self, text: str, pos: int):
+        if self._is_blank(text):
+            return (QValidator.State.Acceptable, text, pos)
+        return super().validate(text, pos)
+
+    def valueFromText(self, text: str) -> int:
+        if self._is_blank(text):
+            return 0
+        return super().valueFromText(text)
 
 
 class TaskDialog(QDialog):
@@ -133,11 +167,8 @@ class TaskDialog(QDialog):
         time_layout = QHBoxLayout()
         time_label = QLabel("Time:")
         time_label.setFixedWidth(80)
-        self.time_input = QSpinBox()
-        self.time_input.setMinimum(MIN_TASK_MINUTES)
-        self.time_input.setMaximum(MAX_TASK_MINUTES)
+        self.time_input = EstimateSpinBox()
         self.time_input.setValue(DEFAULT_TASK_MINUTES)
-        self.time_input.setSuffix(" min")
         self.time_input.valueChanged.connect(lambda _: setattr(self, "_estimate_touched", True))
         time_layout.addWidget(time_label)
         time_layout.addWidget(self.time_input)
@@ -191,9 +222,10 @@ class TaskDialog(QDialog):
         layout.addWidget(self.error_label)
 
         # Instruction label
-        instruction = QLabel("Enter to save  |  Esc to cancel  |  blank parent = top level"
-                             if self._edit_mode else
-                             "Enter to start  |  When = backdate it, paused")
+        instruction = QLabel(("Enter to save  |  Esc to cancel  |  blank parent = top level"
+                              if self._edit_mode else
+                              "Enter to start  |  When = backdate it, paused")
+                             + "\nTime 0 or blank = open-ended: no estimate, no chime")
         instruction.setAlignment(Qt.AlignmentFlag.AlignCenter)
         instruction.setStyleSheet("color: #666666; font-size: 11px;")
         layout.addWidget(instruction)
@@ -269,9 +301,9 @@ class TaskDialog(QDialog):
 
         minutes = self.time_input.value()
 
-        # Validate timer length
-        if minutes <= 0:
-            print("ERROR: Timer length must be > 0 minutes")
+        # 0 = no estimate: an open-ended task that just counts up.
+        if minutes < 0:
+            print("ERROR: Timer length can't be negative")
             return
 
         # Parse ambitious time (empty string = None/0)
@@ -291,6 +323,14 @@ class TaskDialog(QDialog):
                 self.error_label.setText("Ambitious time must be positive")
                 self.error_label.setVisible(True)
                 return
+
+        # A stretch target is a tighter version of the estimate, so without an
+        # estimate there is nothing for it to be a tighter version of.
+        if ambitious_minutes > 0 and minutes == 0:
+            self.error_label.setText("An ambitious time needs an estimate")
+            self.error_label.setVisible(True)
+            print(f"ERROR: Ambitious ({ambitious_minutes}m) with no estimate")
+            return
 
         # Validate ambitious <= estimated (when ambitious is set)
         if ambitious_minutes > 0 and ambitious_minutes > minutes:

@@ -8,17 +8,16 @@ A macOS floating overlay timer app for productivity tracking. Track time spent o
 - **Global hotkeys** - Control everything without switching windows
 - **Auto-start tasks** - New tasks start immediately
 - **Ambitious time targets** - Optional stretch goals with green visual state and confetti on completion
-- **Overtime detection** - Visual warnings (red text) when tasks exceed estimates
-- **Looping alarms** - Continuous alerts until dismissed at 1x, 2x, 3x overtime
-- **Bold alarm indicators** - Tasks with active alarms appear bolded
-- **Auto-quiet on completion** - Completing a task automatically dismisses its alarm
-- **Pause silences alarms** - Pausing a task stops its alarm; resuming re-triggers it if still overtime
+- **Open-ended tasks** - Leave the estimate off (Time 0 or blank) and a task just counts up: no overtime, no chime, no accuracy score
+- **A chirp at the estimate** - One bird chirp when a task reaches its estimate, one quiet ping each further time it goes by. Nothing loops, nothing needs dismissing
+- **Past-the-estimate cue** - Sienna text once elapsed ≥ estimate; bold until you acknowledge it (⌃⌥⌘Q, pause or complete)
+- **Chill footer** - A small pixelated portrait at the bottom of the overlay with a line about not over-optimizing yourself
 - **Satisfying completion** - Confetti for all completions; green flash + extra confetti for ambitious
 - **Focus restoration** - Returns focus to your previous app after creating tasks
 - **Minimize/show overlay** - Hide the window when you need focus
 - **Persistent storage** - Tasks saved to ~/.etime/
 - **Task history** - Completed tasks logged to history.jsonl
-- **Custom sounds** - Use your own .aiff files for alarms, success, and ambitious completions
+- **Custom sounds** - Use your own .aiff files for the chime, the nudge, success, and ambitious completions
 - **Subtasks** - Create subtasks nested under parent tasks (cosmetic grouping with independent timers)
 - **Work intervals** - Precise time tracking records when work actually happens (pause/resume timestamps)
 - **Sleep detection** - Auto-pauses all tasks when Mac sleeps, resumes on wake
@@ -66,7 +65,7 @@ All hotkeys use: **Control (⌃) + Option (⌥) + Command (⌘)**
 | ⌃⌥⌘E | **Edit** focused task - name, estimate, ambitious, parent (blank = top level), also under. Never its time on the clock |
 | ⌃⌥⌘↑ | Move focus **up** |
 | ⌃⌥⌘↓ | Move focus **down** |
-| ⌃⌥⌘Q | **Quiet** - Dismiss all active alarms |
+| ⌃⌥⌘Q | **Quiet** - Acknowledge chimes: un-bolds the tasks, cuts off a sound still playing |
 | ⌃⌥⌘U | **Undo** - Restore last completed task (single-level) |
 | ⌃⌥⌘S | **Shrink** - Hide/show the overlay window |
 | ⌃⌥⌘H | **Help** - Toggle hotkey reference popup |
@@ -122,32 +121,41 @@ Old tasks without interval data display correctly using their stored `elapsed_se
 - **Focused task**: Light blue background with ► indicator
 - **Ongoing (not focused)**: Dimmed gray text
 - **Paused**: Gray text, shows elapsed time
-- **Overtime**: Red text when elapsed ≥ estimated
-- **Alarmed**: Bold text indicating active alarm
+- **Past its estimate**: Sienna text when elapsed ≥ estimated
+- **Just chimed**: Bold text until acknowledged
+- **Open-ended** (no estimate): shows only its own time, e.g. `47:12`, and never changes colour for running long
 
 ### Data Files
 
 All data stored in `~/.etime/`:
 - `active.json` - Current active tasks (auto-saved)
 - `history.jsonl` - Completed tasks (append-only log)
-- `alarm.aiff` - Custom alarm sound (optional, falls back to system "Ping")
+- `chime.aiff` - Custom "reached the estimate" sound (optional, falls back to the bundled bird chirp, `assets/chirp.wav`)
+- `alarm.aiff` - Custom nudge sound for 2x, 3x... (optional, falls back to system "Ping")
 
-### Understanding Alarms
+### Estimates, Chimes, and Open-Ended Tasks
 
-When a task exceeds its estimated time, etime triggers escalating alarms:
+An estimate is a guess, so reaching it is something to know about rather than something to be rung at.
 
-- **Alarm triggers**: At 1x, 2x, 3x, 4x... estimated time
-- **Looping behavior**: Alarm plays continuously in a loop until dismissed
-- **Visual indicator**: Tasks with active alarms appear **bolded**
-- **Multiple alarms**: If multiple tasks trigger alarms, they all appear bold
-- **Dismissing**: Press ⌃⌥⌘Q to quiet all active alarms at once
-- **Pausing**: Pausing a task silences its alarm; resuming re-triggers it if still overtime
+- **At the estimate (1x)**: one bird chirp, and the footer says a word about it
+- **Each further time it goes by (2x, 3x, ...)**: one quiet ping
+- **Nothing loops.** There is nothing to dismiss; the task stays **bold** until you press ⌃⌥⌘Q, pause it or complete it
+- **Once means once**: pausing and resuming a task, or the Mac sleeping and waking, doesn't sound it again
+- **Volumes** are `CHIME_VOLUME` and `NUDGE_VOLUME` in `config.py`
 
-**Example**: A 15-minute task will trigger alarms at:
-- 15 minutes (1x) - alarm starts looping, task becomes bold
-- 30 minutes (2x) - second alarm level
-- 45 minutes (3x) - third alarm level
-- Press ⌃⌥⌘Q anytime to stop the alarm sound
+**Open-ended tasks.** In the New Task dialog set Time to 0, or clear it, and the task has no estimate at all. It counts up, shows only its own time, never goes sienna, never chimes, and is left out of the dashboard's accuracy and calibration figures. Use it for exploring, reading, anything whose length you can't know. There is no separate "chill" switch: leaving the estimate off is the whole gesture. ⌃⌥⌘E adds or removes an estimate later. (To make open-ended the default for new tasks, set `DEFAULT_TASK_MINUTES = 0`.)
+
+**The bird** is synthesised by `scripts/make_chirp.py` (edit the notes and re-run for a different one), or drop a recording at `~/.etime/chime.aiff`.
+
+### The Chill Footer
+
+The bottom of the overlay holds a small pixelated portrait and a line, which change every 20 minutes or when you click it.
+
+```bash
+.venv/bin/python scripts/make_chill_faces.py --from ~/path/to/photos --apply
+```
+
+cuts a face out of each photo (macOS's on-device face detector) into `assets/faces/`, which is committed with the repo. With no portraits the footer shows its lines alone and says so at startup. The lines live in `chill_buddy.py`; `CHILL_FACE_GRID` in `config.py` sets how chunky the pixels are, and `CHILL_BUDDY_ENABLED = False` turns the footer off.
 
 ## Ambitious Time
 

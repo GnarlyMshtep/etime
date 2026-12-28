@@ -74,7 +74,8 @@ from hotkeys import HotkeyManager
 from task_tree import apply_move, plan_move, subtree_ids
 from config import MIN_TASK_MINUTES, MAX_TASK_MINUTES
 from config import KEY_N, KEY_P, KEY_C, KEY_Q, KEY_S, KEY_U, KEY_H, KEY_T, KEY_F, KEY_UP, KEY_DOWN, KEY_A, KEY_LEFT, KEY_RIGHT, KEY_G, KEY_SLASH, KEY_E, KEY_W, KEY_EQUAL, KEY_MINUS, DEFAULT_TASK_MINUTES, DETERRED_FILE, CATEGORY_ESTIMATE_SECONDS
-from sounds import play_alarm_loop, stop_alarm, play_success_sound, play_ambitious_success_sound
+from sounds import (play_estimate_chime, play_overtime_nudge, stop_alarm,
+                    play_success_sound, play_ambitious_success_sound)
 import dashboard
 
 
@@ -122,7 +123,7 @@ class HelpDialog(QDialog):
             ("⌃⌥⌘+", "Add time to focused task"),
             ("⌃⌥⌘−", "Remove time from focused task"),
             ("⌃⌥⌘U", "Undo (last 5 actions)"),
-            ("⌃⌥⌘Q", "Dismiss alarm"),
+            ("⌃⌥⌘Q", "Acknowledge chime (un-bolds the task)"),
             ("⌃⌥⌘S", "Toggle overlay visibility"),
             ("⌃⌥⌘H", "Toggle this help"),
             ("⌃⌥⌘/", "Search, jump, or create task"),
@@ -288,14 +289,19 @@ class AppController(QObject):
         if not task:
             return
 
-        print(f"Alarm triggered for task '{task.name}' at level {level}x")
+        print(f"Task '{task.name}' reached {level}x its estimate")
 
-        # Track this alarm
+        # Track it: the task stays bold until acknowledged (⌃⌥⌘Q, pause, complete)
         self.active_alarms.add(task_id)
 
-        # Play looping alarm if not already playing
-        if len(self.active_alarms) == 1:  # First alarm
-            play_alarm_loop()
+        # One sound, once -- a chirp at the estimate, a quiet ping each further
+        # time it goes by. Nothing rings until dismissed.
+        if level == 1:
+            play_estimate_chime()
+            if self.overlay.buddy is not None:
+                self.overlay.buddy.say_overtime()
+        else:
+            play_overtime_nudge()
 
         # Update overlay to show bolded task
         self.overlay.update_display()
@@ -414,7 +420,7 @@ class AppController(QObject):
             task.work_intervals = [{"start": start_iso, "end": end_iso}]
             # An already-overrun backdated task would otherwise fire its alarm the
             # moment you resume it, for time you spent before it existed.
-            task.last_alarm_level = 1 if elapsed >= task.estimated_seconds else 0
+            task.last_alarm_level = 1 if task.is_overtime else 0
         else:
             task.start_interval()
 
@@ -535,14 +541,14 @@ class AppController(QObject):
 
         print(f"Pausing task: {task.name}")
 
-        # If this task has an active alarm, silence it and reset alarm level
-        # so the alarm re-fires when the task is resumed
+        # Pausing acknowledges the task's chime. The level it reached is kept:
+        # a chime marks crossing the estimate once, so resuming doesn't sound it
+        # again (the looping alarm used to re-fire here, since pausing was a way
+        # to shut it up without dismissing it).
         if task.id in self.active_alarms:
             self.active_alarms.discard(task.id)
-            task.last_alarm_level = 0
             if len(self.active_alarms) == 0:
                 stop_alarm()
-                print("Alarm silenced due to pause")
 
         task.end_interval()
 
@@ -803,7 +809,7 @@ class AppController(QObject):
         # Stash the typed values to restore into the reopened dialog.
         self._pending_prefill = {
             "name": task.name,
-            "minutes": max(1, task.estimated_seconds // 60),
+            "minutes": max(1, task.estimated_seconds // 60) if task.has_estimate else 0,
             "ambitious_minutes": (task.ambitious_seconds // 60) if task.ambitious_seconds else 0,
             "also": self._also_under_text(task),
         }
@@ -1017,7 +1023,6 @@ class AppController(QObject):
             if task.state == TaskState.ONGOING:
                 task.end_interval()
                 task.state = TaskState.PAUSED
-                task.last_alarm_level = 0  # Reset so alarm re-fires on resume
                 self._auto_paused_tasks.add(task.id)
 
         if self._auto_paused_tasks:
@@ -1131,7 +1136,9 @@ class AppController(QObject):
         by_id = {t.id: t for t in self.tasks}
         own_subtree = subtree_ids(self.tasks, root=task)
         parent = by_id.get(task.parent_task_id) if task.parent_task_id else None
-        minutes = max(MIN_TASK_MINUTES, min(MAX_TASK_MINUTES, round(task.estimated_seconds / 60)))
+        # 0 is the form's "no estimate"; a real estimate is kept inside the form's range.
+        minutes = (max(MIN_TASK_MINUTES, min(MAX_TASK_MINUTES, round(task.estimated_seconds / 60)))
+                   if task.has_estimate else 0)
         ambitious = round(task.ambitious_seconds / 60) if task.ambitious_seconds else 0
         self._edit_prefill_minutes = (minutes, ambitious)
 
@@ -1197,11 +1204,13 @@ class AppController(QObject):
         prefill_minutes, prefill_ambitious = self._edit_prefill_minutes
         if minutes != prefill_minutes:
             task.estimated_seconds = minutes * 60
-            print(f"Estimate of '{task.name}' -> {minutes} min")
+            print(f"Estimate of '{task.name}' -> {f'{minutes} min' if minutes else 'none'}")
             # Same rule as the time-adjust path: sit at the level already reached,
             # so a lowered estimate doesn't alarm on the spot and a raised one re-arms.
-            ratio = task.elapsed_seconds / task.estimated_seconds
-            task.last_alarm_level = int(ratio) if ratio >= 1.0 else 0
+            # (Taking the estimate off altogether lands on 0: nothing left to reach.)
+            task.last_alarm_level = task.overtime_level()
+            if not task.has_estimate and task.id in self.active_alarms:
+                self.active_alarms.discard(task.id)
         if ambitious_minutes != prefill_ambitious:
             task.ambitious_seconds = ambitious_minutes * 60 if ambitious_minutes > 0 else None
             print(f"Ambitious of '{task.name}' -> {ambitious_minutes or 'none'} min")
@@ -1293,9 +1302,8 @@ class AppController(QObject):
         # Re-derive the alarm level from the new elapsed. Adding past work should
         # not nag immediately; removing should re-arm a crossed alarm. check_alarm
         # fires on int(ratio) > last_alarm_level, so:
-        if task.estimated_seconds > 0:
-            ratio = task.elapsed_seconds / task.estimated_seconds
-            new_level = int(ratio) if ratio >= 1.0 else 0
+        if task.has_estimate:
+            new_level = task.overtime_level()
             if adding:
                 task.last_alarm_level = max(prev_alarm, new_level)   # suppress an immediate re-alarm
             else:
