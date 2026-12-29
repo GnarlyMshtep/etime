@@ -51,6 +51,26 @@ LINES: tuple[str, ...] = (
     "you can stop optimizing the optimizer now.",
     "future you reads the work, not the log.",
     "slow is fine. confused is fine. both at once is research.",
+    # Dylan
+    "how many hours must a man log? wrong question.",
+    "you don't need a timesheet to know which way the wind blows.",
+    "Dylan went electric and got booed. you can take a break.",
+    # rationality / EA
+    "your timesheet: tractable, neglected, not important.",
+    "the marginal logged hour is not cost-effective.",
+    "shut up and multiply. just not hours by self-worth.",
+    "tsuyoku naritai. but, like, gently.",
+    "noticing you're confused is the work. logging it isn't.",
+    "expected value of checking this window again: about zero.",
+    # fashion
+    "nobody asks a good coat how many hours it took.",
+    "fit over hours. in trousers and in research.",
+    # the day job, and the rest of the website
+    "you red-team monitors for a living. go easy on this one.",
+    "implementation matters in timesheet evaluations.",
+    "this window leaks your access pattern. be more oblivious.",
+    "none of those Wikipedia bios list weekly hours.",
+    "good beans take hours and nobody times them.",
 )
 
 # Said when a task has just passed its estimate.
@@ -62,6 +82,11 @@ OVERTIME_LINES: tuple[str, ...] = (
     "estimates are priors. update and carry on.",
     "still going? good. or stop. also good.",
     "off by a constant factor. classic.",
+    "planning fallacy. take the outside view, then carry on.",
+    "it was a point estimate. you were owed a distribution.",
+    "how does it feel, to be over the estimate? fine, actually.",
+    "the times are a-changin'. the estimate was always going to.",
+    "ran long? so do most trousers. that's what hems are for.",
 )
 
 
@@ -154,19 +179,13 @@ class ChillBuddy(QWidget):
         """A different face and a different any-time line."""
         self._show(lines=LINES)
 
-    def say_overtime(self, *, visitor: Optional[str] = None) -> None:
-        """A line for the moment a task passes its estimate.
+    def say_overtime(self) -> None:
+        """A line for the moment a task passes its estimate."""
+        self._show(lines=OVERTIME_LINES)
 
-        ``visitor`` is the bird now singing (see sounds.start_birdsong), who
-        gets the credit for the line; None when no bird did.
-        """
-        self._show(lines=OVERTIME_LINES, speaker=visitor)
-
-    def _show(self, *, lines: tuple[str, ...], speaker: Optional[str] = None) -> None:
-        # The bare line is what's remembered, so the next pick still avoids it.
+    def _show(self, *, lines: tuple[str, ...]) -> None:
         self._line = self._pick(options=lines, current=self._line)
-        self.line_label.setText(
-            f"a {speaker} says: {self._line}" if speaker else self._line)
+        self.line_label.setText(self._line)
         if self._faces:
             self._face = self._pick(options=tuple(self._faces), current=self._face)
             image = QImage(str(self._face))

@@ -336,11 +336,11 @@ class AppController(QObject):
         # pause, complete) -- a single phrase is too easy to miss from across the
         # room. The edges of the screen glow once and the footer says a word. If
         # birds are already singing for an earlier crossing, they carry on.
-        visitor = start_birdsong()
+        start_birdsong()
         if self.glow is not None:
             self.glow.pulse()  # amber
         if self.overlay.buddy is not None:
-            self.overlay.buddy.say_overtime(visitor=visitor)
+            self.overlay.buddy.say_overtime()
 
         # Update overlay to show bolded task
         self.overlay.update_display()

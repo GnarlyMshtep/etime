@@ -42,7 +42,7 @@ AAC_BITRATE = 96_000
 
 @dataclass(frozen=True)
 class Clip:
-    name: str        # file stem; hyphens become spaces when the footer names the bird
+    name: str        # file stem; hyphens become spaces when the log names the bird
     species: str
     source: str      # file name inside the --from folder
     start: float     # seconds into the original where the stretch starts

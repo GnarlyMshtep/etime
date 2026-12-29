@@ -137,7 +137,7 @@ All data stored in `~/.etime/`:
 
 An estimate is a guess, so reaching it is something to know about rather than something to be rung at.
 
-- **At the estimate**: quiet birdsong starts -- half a minute or so of a real bird, with a bit of the place it was recorded in -- and loops until you acknowledge it with ⌃⌥⌘Q, or pause or complete the task. The edges of every screen glow amber and fade, twice, and the footer passes on what the bird said. The task stays **bold** until then too
+- **At the estimate**: quiet birdsong starts -- half a minute or so of a real bird, with a bit of the place it was recorded in -- and loops until you acknowledge it with ⌃⌥⌘Q, or pause or complete the task. The edges of every screen glow amber and fade, twice, and the footer says a word about it. The task stays **bold** until then too
 - **Passing the ambitious time**: the same glow in green, with no sound -- nothing to acknowledge
 - **Each further time the estimate goes by (2x, 3x, ...)**: the glow again; and if you had quieted the birds, they start again
 - **A different bird each time**, picked at random from `assets/birds/` and never the same one twice running
