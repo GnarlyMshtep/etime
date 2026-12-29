@@ -16,7 +16,7 @@ import random
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QImage, QMouseEvent, QPixmap
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
@@ -81,6 +81,9 @@ def pixelate(image: QImage, *, grid: int, display: int, device_pixel_ratio: floa
 class ChillBuddy(QWidget):
     """Portrait on the left, its current line in a small card on the right."""
 
+    # The portrait now showing (a Path), for the Dock icon to wear the same face.
+    face_changed = pyqtSignal(object)
+
     def __init__(self, faces_dir: Path, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self._faces: list[Path] = sorted(faces_dir.glob("*.png")) if faces_dir.is_dir() else []
@@ -143,17 +146,27 @@ class ChillBuddy(QWidget):
     def line(self) -> str:
         return self._line
 
+    @property
+    def face(self) -> Optional[Path]:
+        return self._face
+
     def next(self) -> None:
         """A different face and a different any-time line."""
         self._show(lines=LINES)
 
-    def say_overtime(self) -> None:
-        """A line for the moment a task passes its estimate."""
-        self._show(lines=OVERTIME_LINES)
+    def say_overtime(self, *, visitor: Optional[str] = None) -> None:
+        """A line for the moment a task passes its estimate.
 
-    def _show(self, *, lines: tuple[str, ...]) -> None:
+        ``visitor`` is the bird now singing (see sounds.start_birdsong), who
+        gets the credit for the line; None when no bird did.
+        """
+        self._show(lines=OVERTIME_LINES, speaker=visitor)
+
+    def _show(self, *, lines: tuple[str, ...], speaker: Optional[str] = None) -> None:
+        # The bare line is what's remembered, so the next pick still avoids it.
         self._line = self._pick(options=lines, current=self._line)
-        self.line_label.setText(self._line)
+        self.line_label.setText(
+            f"a {speaker} says: {self._line}" if speaker else self._line)
         if self._faces:
             self._face = self._pick(options=tuple(self._faces), current=self._face)
             image = QImage(str(self._face))
@@ -163,6 +176,7 @@ class ChillBuddy(QWidget):
                 self.face_label.setPixmap(pixelate(
                     image, grid=CHILL_FACE_GRID, display=CHILL_FACE_DISPLAY,
                     device_pixel_ratio=self.devicePixelRatioF()))
+                self.face_changed.emit(self._face)
         # Whatever is showing gets its full stretch before the next change.
         self._timer.start()
 

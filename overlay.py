@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QGraphicsOpacityEffect, QSizePolicy
 )
-from PyQt6.QtCore import Qt, QPropertyAnimation, QEasingCurve
+from PyQt6.QtCore import Qt, QPoint, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QFont, QScreen
 
 from models import Task, TaskState
@@ -492,14 +492,15 @@ class OverlayWindow(QWidget):
 
         self.adjustSize()
 
-    def _remove_task_animated(self, task_id: str, green_flash: bool = False,
-                              confetti: bool = False, confetti_count: int = 12, callback=None):
-        """Remove a task with optional green flash and confetti animations.
+    def _remove_task_animated(self, task_id: str, green_flash: bool = False, callback=None):
+        """Remove a task's row, fading it out; optionally flash it green first.
+
+        The confetti is not the overlay's business any more: it is drawn over
+        the whole screen by celebration.py, starting from where the row was.
 
         Args:
             task_id: ID of task to remove.
-            green_flash: Show bright green flash before fade-out.
-            confetti: Spawn confetti particles (implies green_flash delay).
+            green_flash: Hold the row bright green for a moment before the fade.
             callback: Called after widget is fully removed.
         """
         if task_id not in self.task_widgets:
@@ -532,16 +533,8 @@ class OverlayWindow(QWidget):
                     font-weight: bold;
                 }
             """)
-            if confetti:
-                self._spawn_confetti(widget, count=confetti_count)
             from PyQt6.QtCore import QTimer
-            delay = 600 if confetti else 400
-            QTimer.singleShot(delay, finish_removal)
-        elif confetti:
-            # Mini confetti without green flash (normal completion)
-            self._spawn_confetti(widget, count=confetti_count)
-            from PyQt6.QtCore import QTimer
-            QTimer.singleShot(100, finish_removal)
+            QTimer.singleShot(600, finish_removal)
         else:
             finish_removal()
 
@@ -549,68 +542,17 @@ class OverlayWindow(QWidget):
         """Remove a task with fade-out animation."""
         self._remove_task_animated(task_id, callback=callback)
 
-    def remove_task_with_celebration(self, task_id: str, callback=None):
-        """Remove a completed task with mini confetti (normal completion)."""
-        self._remove_task_animated(task_id, confetti=True, confetti_count=4, callback=callback)
+    def remove_task_with_green_flash(self, task_id: str, callback=None):
+        """Remove a task completed inside its ambitious time: green flash, then fade."""
+        self._remove_task_animated(task_id, green_flash=True, callback=callback)
 
-    def remove_task_with_confetti(self, task_id: str, callback=None):
-        """Remove a task with green flash + confetti (ambitious completion)."""
-        self._remove_task_animated(task_id, green_flash=True, confetti=True,
-                                   callback=callback)
-
-    def _spawn_confetti(self, source_widget, count: int = 12):
-        """Spawn confetti particle labels that scatter from the widget."""
-        import random
-        from PyQt6.QtCore import QTimer
-
-        confetti_colors = ["#4CAF50", "#FF9800", "#2196F3", "#E91E63", "#9C27B0", "#FFEB3B"]
-        confetti_chars = ["●", "■", "▲", "★", "◆"]
-
-        center_x = source_widget.x() + source_widget.width() // 2
-        center_y = source_widget.y() + source_widget.height() // 2
-
-        particles = []
-        for _ in range(count):
-            color = random.choice(confetti_colors)
-            char = random.choice(confetti_chars)
-
-            particle = QLabel(char, self)
-            particle.setStyleSheet(f"color: {color}; font-size: 14px; background: transparent; border: none;")
-            particle.setFixedSize(20, 20)
-            particle.move(center_x, center_y)
-            particle.show()
-
-            # Animate particle outward
-            dx = random.randint(-80, 80)
-            dy = random.randint(-60, 60)
-
-            anim = QPropertyAnimation(particle, b"pos")
-            anim.setDuration(500)
-            anim.setStartValue(particle.pos())
-            from PyQt6.QtCore import QPoint
-            anim.setEndValue(QPoint(center_x + dx, center_y + dy))
-            anim.setEasingCurve(QEasingCurve.Type.OutQuad)
-
-            # Fade out particle
-            opacity = QGraphicsOpacityEffect(particle)
-            particle.setGraphicsEffect(opacity)
-            fade = QPropertyAnimation(opacity, b"opacity")
-            fade.setDuration(500)
-            fade.setStartValue(1.0)
-            fade.setEndValue(0.0)
-            fade.setEasingCurve(QEasingCurve.Type.InQuad)
-
-            anim.start()
-            fade.start()
-
-            particles.append((particle, anim, fade))
-
-        # Clean up particles after animation
-        def cleanup():
-            for p, a, f in particles:
-                p.deleteLater()
-
-        QTimer.singleShot(600, cleanup)
+    def task_row_center(self, task_id: str) -> Optional[QPoint]:
+        """Where a task's row is on screen (global coordinates), or None if it has no
+        row right now -- a task folded away under a collapsed parent, say."""
+        widget = self.task_widgets.get(task_id)
+        if widget is None or not widget.isVisible():
+            return None
+        return widget.mapToGlobal(widget.rect().center())
 
     def _task_depth(self, task: Task, by_id: Dict[str, Task]) -> int:
         """Nesting depth of a task (0 = top-level), walking the parent chain.

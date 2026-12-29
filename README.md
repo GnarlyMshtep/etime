@@ -7,17 +7,18 @@ A macOS floating overlay timer app for productivity tracking. Track time spent o
 - **Floating overlay window** - Always on top at top-right, shows all active tasks
 - **Global hotkeys** - Control everything without switching windows
 - **Auto-start tasks** - New tasks start immediately
-- **Ambitious time targets** - Optional stretch goals with green visual state and confetti on completion
+- **Ambitious time targets** - Optional stretch goals with green visual state and the big celebration on completion
 - **Open-ended tasks** - Leave the estimate off (Time 0 or blank) and a task just counts up: no overtime, no chime, no accuracy score
-- **A chirp at the estimate** - One bird chirp when a task reaches its estimate, one quiet ping each further time it goes by. Nothing loops, nothing needs dismissing
+- **Birdsong at the estimate** - When a task reaches its estimate, quiet birdsong starts and loops until you acknowledge it, and the edges of the screen glow for a moment. Gentle, but still there when you come back to the desk
 - **Past-the-estimate cue** - Sienna text once elapsed ≥ estimate; bold until you acknowledge it (⌃⌥⌘Q, pause or complete)
 - **Chill footer** - A small pixelated portrait at the bottom of the overlay with a line about not over-optimizing yourself
-- **Satisfying completion** - Confetti for all completions; green flash + extra confetti for ambitious
+- **Satisfying completion** - Pixel confetti (or sparkles, a firework, falling stars...) and a chiptune jingle for every completion; the whole screen and a longer flourish inside the ambitious time
 - **Focus restoration** - Returns focus to your previous app after creating tasks
 - **Minimize/show overlay** - Hide the window when you need focus
 - **Persistent storage** - Tasks saved to ~/.etime/
 - **Task history** - Completed tasks logged to history.jsonl
-- **Custom sounds** - Use your own .aiff files for the chime, the nudge, success, and ambitious completions
+- **Custom sounds** - Use your own .aiff files for the chime, success, and ambitious completions, in place of the birds and jingles
+- **A Dock icon and name of its own** - Shows up as "etime", not "Python", with a pixel-art alarm clock whose hands show the real time and whose dial is the footer's current portrait (`DOCK_ICON_ENABLED` in `config.py`)
 - **Subtasks** - Create subtasks nested under parent tasks (cosmetic grouping with independent timers)
 - **Work intervals** - Precise time tracking records when work actually happens (pause/resume timestamps)
 - **Sleep detection** - Auto-pauses all tasks when Mac sleeps, resumes on wake
@@ -65,7 +66,7 @@ All hotkeys use: **Control (⌃) + Option (⌥) + Command (⌘)**
 | ⌃⌥⌘E | **Edit** focused task - name, estimate, ambitious, parent (blank = top level), also under. Never its time on the clock |
 | ⌃⌥⌘↑ | Move focus **up** |
 | ⌃⌥⌘↓ | Move focus **down** |
-| ⌃⌥⌘Q | **Quiet** - Acknowledge chimes: un-bolds the tasks, cuts off a sound still playing |
+| ⌃⌥⌘Q | **Quiet** - Acknowledge the estimate: stops the birdsong and un-bolds the tasks |
 | ⌃⌥⌘U | **Undo** - Restore last completed task (single-level) |
 | ⌃⌥⌘S | **Shrink** - Hide/show the overlay window |
 | ⌃⌥⌘H | **Help** - Toggle hotkey reference popup |
@@ -122,7 +123,7 @@ Old tasks without interval data display correctly using their stored `elapsed_se
 - **Ongoing (not focused)**: Dimmed gray text
 - **Paused**: Gray text, shows elapsed time
 - **Past its estimate**: Sienna text when elapsed ≥ estimated
-- **Just chimed**: Bold text until acknowledged
+- **Past its estimate, not yet acknowledged**: Bold text (and birdsong) until acknowledged
 - **Open-ended** (no estimate): shows only its own time, e.g. `47:12`, and never changes colour for running long
 
 ### Data Files
@@ -130,22 +131,26 @@ Old tasks without interval data display correctly using their stored `elapsed_se
 All data stored in `~/.etime/`:
 - `active.json` - Current active tasks (auto-saved)
 - `history.jsonl` - Completed tasks (append-only log)
-- `chime.aiff` - Custom "reached the estimate" sound (optional, falls back to the bundled bird chirp, `assets/chirp.wav`)
-- `alarm.aiff` - Custom nudge sound for 2x, 3x... (optional, falls back to system "Ping")
+- `chime.aiff` - Custom "reached the estimate" sound (optional; when present it loops instead of the birds in `assets/birds/`)
 
 ### Estimates, Chimes, and Open-Ended Tasks
 
 An estimate is a guess, so reaching it is something to know about rather than something to be rung at.
 
-- **At the estimate (1x)**: one bird chirp, and the footer says a word about it
-- **Each further time it goes by (2x, 3x, ...)**: one quiet ping
-- **Nothing loops.** There is nothing to dismiss; the task stays **bold** until you press ⌃⌥⌘Q, pause it or complete it
+- **At the estimate**: quiet birdsong starts -- half a minute or so of a real bird, with a bit of the place it was recorded in -- and loops until you acknowledge it with ⌃⌥⌘Q, or pause or complete the task. The edges of every screen glow amber and fade, twice, and the footer passes on what the bird said. The task stays **bold** until then too
+- **Passing the ambitious time**: the same glow in green, with no sound -- nothing to acknowledge
+- **Each further time the estimate goes by (2x, 3x, ...)**: the glow again; and if you had quieted the birds, they start again
+- **A different bird each time**, picked at random from `assets/birds/` and never the same one twice running
+- **It stops by itself** when the Mac sleeps, and whenever no running task is left with an unacknowledged estimate
 - **Once means once**: pausing and resuming a task, or the Mac sleeping and waking, doesn't sound it again
-- **Volumes** are `CHIME_VOLUME` and `NUDGE_VOLUME` in `config.py`
+- **Settings** are in `config.py`: `CHIME_VOLUME` for the birds; `GLOW_ENABLED`, `COLOR_GLOW`, `COLOR_GLOW_AMBITIOUS`, `GLOW_MAX_ALPHA`, `GLOW_DEPTH_FRACTION` and `GLOW_DURATION_MS` for the glow
+- **Try it** without waiting for an estimate: `.venv/bin/python scripts/preview_chime.py`
 
 **Open-ended tasks.** In the New Task dialog set Time to 0, or clear it, and the task has no estimate at all. It counts up, shows only its own time, never goes sienna, never chimes, and is left out of the dashboard's accuracy and calibration figures. Use it for exploring, reading, anything whose length you can't know. There is no separate "chill" switch: leaving the estimate off is the whole gesture. ⌃⌥⌘E adds or removes an estimate later. (To make open-ended the default for new tasks, set `DEFAULT_TASK_MINUTES = 0`.)
 
-**The bird** is synthesised by `scripts/make_chirp.py` (edit the notes and re-run for a different one), or drop a recording at `~/.etime/chime.aiff`.
+**The birds** are a dawn chorus, a robin, a blackbird, a chickadee, a song sparrow and a cardinal: real field recordings found through Wikimedia Commons, credited in `assets/birds/CREDITS.md` (CC BY and CC BY-SA). `scripts/make_bird_clips.py` cuts a quiet stretch out of each; add a recording to its table and re-run for another bird, or drop any `.m4a` or `.wav` into `assets/birds/` -- the file name is the bird's name. A recording at `~/.etime/chime.aiff` loops instead of all of them.
+
+**The glow** is a see-through window over each screen that lets every click through and never takes focus (`glow.py`). It is there because a sound is easy to miss with the volume down.
 
 ### The Chill Footer
 
@@ -171,34 +176,40 @@ Ambitious time is an optional **stretch goal** for each task. It represents a sl
 ### Visual States
 
 - **Green text**: Task is ongoing and elapsed < ambitious time (you're on track!)
-- **Normal text**: Task passed ambitious time but still within estimate
+- **Normal text**: Task passed ambitious time but still within estimate (the screen edges glow green once at that moment)
 - **Red text**: Task exceeded estimate (overtime)
 
 ### Completion Celebration
 
-- **Within ambitious time**: "Glass" sound + green flash + lots of confetti + fade out
-- **Normal completion**: "Purr" sound + mini confetti + fade out
+- **Normal completion**: a one-second jingle and a handful of pixels thrown from the task's row, over in a couple of seconds
+- **Within ambitious time**: a two-second flourish, the row flashes green, and the big version fills the screen with sparkles on top
+- **Which one is the luck of the draw**: a confetti burst, party poppers from the bottom corner, sparkles, a firework or falling stars and hearts, and one of six short jingles (five for ambitious) -- never the same twice running
+- **It stays out of the way**: drawn on a see-through layer that lets every click through and never takes focus (`celebration.py`), on the screen the overlay is on
 - Both auto-dismiss active alarms
+- **Settings** in `config.py`: `CELEBRATION_ENABLED`, `CELEBRATION_PIXEL` (how chunky the pixels are) and `JINGLE_VOLUME`
+- **Try it** without completing anything: `.venv/bin/python scripts/preview_celebration.py` (`--ambitious` for the big one, `--all` for every variant, `--variant fireworks` for one)
+
+The jingles are synthesised by `scripts/make_jingles.py` -- the notes are in a table at the top, so a new tune is a few lines and a re-run.
 
 ### Customizing Sounds
 
-**Alarm sound** (loops when overtime):
+**Estimate chime** (loops until acknowledged, instead of the birds):
 ```bash
-ffmpeg -i input.mp3 ~/.etime/alarm.aiff
+ffmpeg -i input.mp3 ~/.etime/chime.aiff
 ```
-Falls back to system "Ping" if no custom file.
+Without it, a bird from `assets/birds/` sings.
 
 **Success sound** (normal completion):
 ```bash
 ffmpeg -i input.mp3 ~/.etime/success.aiff
 ```
-Falls back to system "Purr" → "Hero".
+Without it, one of `assets/jingles/done-*.wav` plays.
 
 **Ambitious sound** (completed within ambitious time):
 ```bash
 ffmpeg -i fanfare.mp3 ~/.etime/ambitious.aiff
 ```
-Falls back to system "Glass" → "Purr" → "Hero".
+Without it, one of `assets/jingles/ambitious-*.wav` plays.
 
 ## Task Lifecycle Diagram
 
@@ -253,12 +264,12 @@ Falls back to system "Glass" → "Purr" → "Hero".
                                        │   COMPLETED   │
                                        │               │
                                        │ if ambitious:  │
-                                       │  Glass sound + │
+                                       │  flourish +    │
                                        │  green flash + │
-                                       │  confetti      │
+                                       │  big confetti  │
                                        │ else:          │
-                                       │  Purr sound +  │
-                                       │  mini confetti │
+                                       │  jingle +      │
+                                       │  confetti      │
                                        └───────┬───────┘
                                                │
                                                │ undo (⌃⌥⌘U)
@@ -308,7 +319,7 @@ Task running → Elapsed ≥ Estimated
                     ↓
               Alarm dismissed
          (sound stops, bold removed)
-         Pause: alarm re-fires on resume
+         Pause: the birds don't start again on resume
 ```
 
 ## Dashboard
@@ -365,7 +376,7 @@ The app will be at `dist/etime.app` - you can drag it to Applications.
 - Use ⌃⌥⌘H to see all hotkeys at a glance
 - Pause tasks when taking breaks (timer stops, can resume later)
 - Complete tasks when done (saves to history, removes from overlay)
-- When alarms trigger, they loop until you press ⌃⌥⌘Q or pause the task
+- When a task reaches its estimate, quiet birdsong loops and the screen edges glow; both the song and the bold last until you press ⌃⌥⌘Q, pause or complete the task
 - Tasks are saved automatically on every change
 - Closing your Mac lid auto-pauses all tasks; opening resumes them
 
@@ -377,7 +388,11 @@ models.py         # Task dataclass, TaskState enum, work intervals
 storage.py        # File I/O (active.json, history.jsonl)
 config.py         # Constants and paths
 timer_engine.py   # QTimer with alarm logic
-sounds.py         # Alarm playback (NSSound)
+sounds.py         # The estimate birds and the completion sounds (NSSound)
+glow.py           # The screen-edge glow that goes with the bird (green for the ambitious time)
+celebration.py    # Pixel confetti over the screen when a task is completed
+screen_layer.py   # The click-through, never-focused window both of those draw on
+dock_icon.py      # The Dock icon: a pixel alarm clock with the footer's face for a dial
 overlay.py        # Main overlay window
 task_dialog.py    # New task popup (with subtask parent field); also the ⌃⌥⌘E edit dialog
 task_tree.py      # Moving a task + its subtree under a new parent (edit dialog, scripts)
@@ -397,9 +412,10 @@ etime-dash-day    # CLI tool for historical date dashboards
 - Restart the app after granting permissions
 - **Hotkeys stop working after a while**: macOS can silently kill the Quartz event tap even though it reports as enabled. etime proactively recreates the tap every ~60 seconds to recover from this. If hotkeys still don't respond, restart the app. If the problem persists, try toggling the Accessibility permission off and back on.
 
-### Alarm doesn't play
-- Default alarm uses system "Ping" sound
-- To use custom alarm, place `.aiff` file at `~/.etime/alarm.aiff`
+### No sound at the estimate
+- The birds are the audio files in `assets/birds/`; if the folder is empty etime prints an error at the estimate and plays nothing (rebuild them with `scripts/make_bird_clips.py`)
+- They play at `CHIME_VOLUME` (in `config.py`) of the system volume
+- Check it with `.venv/bin/python scripts/preview_chime.py`
 
 ### Window doesn't stay on top
 - This should not happen - report as bug if it does

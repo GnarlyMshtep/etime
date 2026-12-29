@@ -6,16 +6,40 @@ from pathlib import Path
 ETIME_DIR = Path.home() / ".etime"
 ACTIVE_FILE = ETIME_DIR / "active.json"
 HISTORY_FILE = ETIME_DIR / "history.jsonl"
-ALARM_FILE = ETIME_DIR / "alarm.aiff"
-CHIME_FILE = ETIME_DIR / "chime.aiff"  # optional: your own sound for "reached the estimate"
+CHIME_FILE = ETIME_DIR / "chime.aiff"  # optional: your own sound, looped instead of the birds
 
 # Things that ship with the app rather than living in ~/.etime.
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-BUNDLED_CHIME_FILE = ASSETS_DIR / "chirp.wav"  # the bird; made by scripts/make_chirp.py
 
-# How loud the two estimate sounds play, 0-1 of system volume. Neither loops.
-CHIME_VOLUME = 0.7   # the chirp when a task reaches its estimate
-NUDGE_VOLUME = 0.35  # the ping each further time the estimate goes by (2x, 3x, ...)
+# Reaching an estimate starts quiet birdsong: half a minute or so of a real
+# bird, picked at random from this folder and looped until it's acknowledged.
+# The clips are cut by scripts/make_bird_clips.py; any audio file dropped in
+# joins them, and its file name is the bird's name.
+BIRDS_DIR = ASSETS_DIR / "birds"
+CHIME_VOLUME = 0.7  # 0-1 of system volume; the clips themselves are cut quiet
+
+# ...and the edges of every screen glow for a moment, for when the sound is off
+# or the headphones are. It takes no clicks and steals no focus.
+GLOW_ENABLED = True
+COLOR_GLOW = "#F4B45F"      # Late-afternoon amber: a task reached its estimate
+COLOR_GLOW_AMBITIOUS = "#6FCF8E"  # Spring green: a task passed its ambitious time (no sound)
+GLOW_MAX_ALPHA = 170        # 0-255, at the very edge of the screen
+GLOW_DEPTH_FRACTION = 0.16  # how far in it reaches, as a share of the screen's short side
+GLOW_DURATION_MS = 3900     # two slow breaths
+
+# Completing a task: pixel confetti over the screen (celebration.py) and a little
+# chiptune jingle, one of assets/jingles/done-*.wav at random -- or, inside the
+# ambitious time, the big version of both (ambitious-*.wav). The jingles are
+# written by scripts/make_jingles.py. A file at ~/.etime/success.aiff or
+# ~/.etime/ambitious.aiff is played instead of the jingles of that kind.
+CELEBRATION_ENABLED = True
+CELEBRATION_PIXEL = 6   # screen pixels to one confetti pixel: bigger = chunkier
+JINGLES_DIR = ASSETS_DIR / "jingles"
+JINGLE_VOLUME = 0.5     # 0-1 of system volume
+
+# The Dock icon: a pixel-art alarm clock showing the real time, with the footer's
+# current portrait for a dial (dock_icon.py). Off = the Python launcher's rocket.
+DOCK_ICON_ENABLED = True
 SUCCESS_SOUND_FILE = ETIME_DIR / "success.aiff"
 
 # Timer constants

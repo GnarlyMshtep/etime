@@ -35,6 +35,7 @@ class TimerEngine(QObject):
     # Signals
     tick = pyqtSignal()  # Emitted on every timer tick
     alarm = pyqtSignal(str, int)  # Emitted when alarm triggers (task_id, level)
+    ambitious_passed = pyqtSignal(str)  # Emitted once as a task's clock crosses its ambitious time (task_id)
 
     def __init__(self, tasks: List[Task]):
         """
@@ -62,7 +63,15 @@ class TimerEngine(QObject):
         # Update elapsed time for all ONGOING tasks
         for task in self.tasks:
             if task.state == TaskState.ONGOING:
+                before = task.elapsed_seconds
                 task.elapsed_seconds = task.compute_elapsed()
+
+                # The moment the clock crosses the ambitious time. Emitted ahead
+                # of the alarm so that, when both land on one tick, the estimate
+                # is the one that's seen.
+                ambitious = task.ambitious_seconds
+                if ambitious is not None and before < ambitious <= task.elapsed_seconds:
+                    self.ambitious_passed.emit(task.id)
 
                 # Check if alarm should trigger
                 alarm_level = check_alarm(task)

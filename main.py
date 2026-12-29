@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox, QDialog, QVBoxLayout, QLa
 from PyQt6.QtCore import QObject, QTimer, Qt
 from PyQt6.QtGui import QFont
 from AppKit import NSWorkspace, NSApplication
-from Foundation import NSObject
+from Foundation import NSBundle, NSObject
 import objc
 
 from models import Task, TaskState
@@ -74,7 +74,11 @@ from hotkeys import HotkeyManager
 from task_tree import apply_move, plan_move, subtree_ids
 from config import MIN_TASK_MINUTES, MAX_TASK_MINUTES
 from config import KEY_N, KEY_P, KEY_C, KEY_Q, KEY_S, KEY_U, KEY_H, KEY_T, KEY_F, KEY_UP, KEY_DOWN, KEY_A, KEY_LEFT, KEY_RIGHT, KEY_G, KEY_SLASH, KEY_E, KEY_W, KEY_EQUAL, KEY_MINUS, DEFAULT_TASK_MINUTES, DETERRED_FILE, CATEGORY_ESTIMATE_SECONDS
-from sounds import (play_estimate_chime, play_overtime_nudge, stop_alarm,
+from glow import ScreenGlow
+from celebration import Celebration
+from dock_icon import DockIcon
+from config import CELEBRATION_ENABLED, COLOR_GLOW_AMBITIOUS, DOCK_ICON_ENABLED, GLOW_ENABLED
+from sounds import (birdsong_playing, start_birdsong, stop_alarm,
                     play_success_sound, play_ambitious_success_sound)
 import dashboard
 
@@ -123,7 +127,7 @@ class HelpDialog(QDialog):
             ("⌃⌥⌘+", "Add time to focused task"),
             ("⌃⌥⌘−", "Remove time from focused task"),
             ("⌃⌥⌘U", "Undo (last 5 actions)"),
-            ("⌃⌥⌘Q", "Acknowledge chime (un-bolds the task)"),
+            ("⌃⌥⌘Q", "Quiet the birds (acknowledges the estimate, un-bolds the task)"),
             ("⌃⌥⌘S", "Toggle overlay visibility"),
             ("⌃⌥⌘H", "Toggle this help"),
             ("⌃⌥⌘/", "Search, jump, or create task"),
@@ -160,6 +164,10 @@ class AppController(QObject):
         self.task_dialog = None
         self.overlay_visible = True  # Track overlay visibility
         self.active_alarms = set()  # Track which tasks have active alarms
+        # The screen-edge glow that goes with the bird (None when switched off).
+        self.glow: Optional[ScreenGlow] = ScreenGlow(self) if GLOW_ENABLED else None
+        # The pixel confetti for a completed task (None when switched off).
+        self.celebration: Optional[Celebration] = Celebration(self) if CELEBRATION_ENABLED else None
         self.previous_app = None  # Track previously focused app for focus restoration
         # Undo stack of recent actions (most recent last), capped at UNDO_BUFFER_SIZE.
         self.undo_stack: deque[UndoAction] = deque(maxlen=UNDO_BUFFER_SIZE)
@@ -184,10 +192,20 @@ class AppController(QObject):
         self.overlay = OverlayWindow(self.tasks, self)
         self.overlay.show()
 
+        # The Dock icon: a little alarm clock wearing whatever face the footer is
+        # showing. With the footer off (or no portraits) its dial is plain.
+        self.dock_icon: Optional[DockIcon] = None
+        if DOCK_ICON_ENABLED:
+            self.dock_icon = DockIcon(self)
+            if self.overlay.buddy is not None:
+                self.dock_icon.set_face(self.overlay.buddy.face)
+                self.overlay.buddy.face_changed.connect(self.dock_icon.set_face)
+
         # Create timer engine
         self.timer_engine = TimerEngine(self.tasks)
         self.timer_engine.tick.connect(self._on_timer_tick)
         self.timer_engine.alarm.connect(self._on_alarm)
+        self.timer_engine.ambitious_passed.connect(self._on_ambitious_passed)
         self.timer_engine.start()
 
         # Create task dialog (reused for each new task)
@@ -281,6 +299,26 @@ class AppController(QObject):
     def _on_timer_tick(self):
         """Handle timer tick: update overlay display."""
         self.overlay.update_display()
+        # The birdsong loops, so it must never outlive its reason. Whatever path
+        # a task leaves by (undo, a script, an edit), this catches it.
+        if birdsong_playing() and not self._birdsong_has_a_reason():
+            print("No running task is past an unacknowledged estimate - quieting the birds")
+            self.active_alarms.clear()
+            stop_alarm()
+
+    def _birdsong_has_a_reason(self) -> bool:
+        """True while some running task has an estimate crossing nobody has acknowledged."""
+        return any(t.id in self.active_alarms and t.state == TaskState.ONGOING
+                   for t in self.tasks)
+
+    def _on_ambitious_passed(self, task_id: str) -> None:
+        """A task's clock just crossed its ambitious time: a green glow, and nothing else."""
+        task = next((t for t in self.tasks if t.id == task_id), None)
+        if task is None:
+            return
+        print(f"Task '{task.name}' passed its ambitious time")
+        if self.glow is not None:
+            self.glow.pulse(color=COLOR_GLOW_AMBITIOUS)
 
     def _on_alarm(self, task_id: str, level: int):
         """Handle alarm trigger."""
@@ -294,14 +332,15 @@ class AppController(QObject):
         # Track it: the task stays bold until acknowledged (⌃⌥⌘Q, pause, complete)
         self.active_alarms.add(task_id)
 
-        # One sound, once -- a chirp at the estimate, a quiet ping each further
-        # time it goes by. Nothing rings until dismissed.
-        if level == 1:
-            play_estimate_chime()
-            if self.overlay.buddy is not None:
-                self.overlay.buddy.say_overtime()
-        else:
-            play_overtime_nudge()
+        # Quiet birdsong starts and keeps looping until it's acknowledged (⌃⌥⌘Q,
+        # pause, complete) -- a single phrase is too easy to miss from across the
+        # room. The edges of the screen glow once and the footer says a word. If
+        # birds are already singing for an earlier crossing, they carry on.
+        visitor = start_birdsong()
+        if self.glow is not None:
+            self.glow.pulse()  # amber
+        if self.overlay.buddy is not None:
+            self.overlay.buddy.say_overtime(visitor=visitor)
 
         # Update overlay to show bolded task
         self.overlay.update_display()
@@ -710,12 +749,13 @@ class AppController(QObject):
             and task.elapsed_seconds <= task.ambitious_seconds
         )
 
-        # Play appropriate sound
+        # A jingle and pixel confetti; the big version of both inside the ambitious time
         if completed_in_ambitious:
             print(f"Completed within ambitious time! ({task.elapsed_seconds:.0f}s <= {task.ambitious_seconds}s)")
             play_ambitious_success_sound()
         else:
             play_success_sound()
+        self._celebrate(task_id=task_id, strong=completed_in_ambitious)
 
         # Remove from overlay with appropriate animation
         def on_removed():
@@ -723,9 +763,26 @@ class AppController(QObject):
             self.overlay.update_display()
 
         if completed_in_ambitious:
-            self.overlay.remove_task_with_confetti(task_id, callback=on_removed)
+            self.overlay.remove_task_with_green_flash(task_id, callback=on_removed)
         else:
-            self.overlay.remove_task_with_celebration(task_id, callback=on_removed)
+            self.overlay.remove_task(task_id, callback=on_removed)
+
+    def _celebrate(self, *, task_id: str, strong: bool) -> None:
+        """Confetti from the completed task's row (call before the row is removed)."""
+        if self.celebration is None:
+            return
+        # A task folded away under a collapsed parent has no row of its own, so
+        # its confetti comes from the middle of the overlay instead.
+        origin = self.overlay.task_row_center(task_id)
+        if origin is None:
+            origin = self.overlay.frameGeometry().center()
+        try:
+            shown = self.celebration.celebrate(origin=origin, strong=strong)
+        except ValueError as error:
+            # Never let the party take the completion down with it.
+            print(f"ERROR: no celebration: {error}")
+            return
+        print(f"Celebration: {shown}{' (the big one)' if strong else ''}")
 
     def focus_up(self):
         """Handle focus up hotkey."""
@@ -1211,6 +1268,8 @@ class AppController(QObject):
             task.last_alarm_level = task.overtime_level()
             if not task.has_estimate and task.id in self.active_alarms:
                 self.active_alarms.discard(task.id)
+                if len(self.active_alarms) == 0:
+                    stop_alarm()
         if ambitious_minutes != prefill_ambitious:
             task.ambitious_seconds = ambitious_minutes * 60 if ambitious_minutes > 0 else None
             print(f"Ambitious of '{task.name}' -> {ambitious_minutes or 'none'} min")
@@ -1337,8 +1396,25 @@ class AppController(QObject):
             self.help_dialog.activateWindow()
 
 
+def name_the_app() -> None:
+    """Have macOS call this process "etime" -- in the Dock, the app switcher and
+    the menu bar -- instead of "Python".
+
+    The name comes from the running bundle, which is the Python launcher's, so
+    its in-memory copy is renamed. This has to happen before the QApplication
+    exists: that is when the process introduces itself to the Dock.
+    """
+    bundle = NSBundle.mainBundle()
+    info = bundle.localizedInfoDictionary() or bundle.infoDictionary()
+    if info is None:
+        print("ERROR: no bundle info to rename -- the Dock will say 'Python'")
+        return
+    info["CFBundleName"] = "etime"
+
+
 def main():
     """Main entry point."""
+    name_the_app()
     app = QApplication(sys.argv)
     app.setApplicationName("etime")
 
