@@ -28,6 +28,7 @@ Pass `--apply` to write.
 | | |
 |---|---|
 | `log_past_block.py` | Add a task for a stretch of past work, under an existing parent. Repeat `--when` for one task spread over several stretches. `--state paused` (default) leaves it for you to finish; `--state completed` files it straight to history. `--also-under` (repeatable) makes it count under further categories too. `--under-id`/`--also-under-id` take an id instead of a name, which is the only way to reach a parent or tag that has itself been completed. |
+| `start_task.py` | Start a task that is already under way: it goes into the overlay running, with its clock showing the time since `--started` (default: now). `--minutes` for an estimate, none for open-ended. |
 | `set_task_time.py` | Give a task that's *already open* the time it actually took, and optionally `--close` it. `--when` replaces the recorded time; `--resume-after MIN` instead *appends* one interval, from MIN minutes past the last recorded end up to now, for work that carried on after you forgot to hit resume. Refuses to close a task with subtasks. |
 | `add_category.py` | Create a category tag — a root estimated at one minute — placed in the category cluster at the top of the list. |
 | `rename_task.py` | Rename an open task, usually a category. Subtasks and history point at it by id, so they follow the rename. |
